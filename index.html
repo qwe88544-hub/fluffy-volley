@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>123</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon192.png"><meta name="theme-color" content="#1c2a44">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <script src="peerjs.min.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;900&display=swap" rel="stylesheet">
@@ -92,10 +93,10 @@ kbd{display:inline-block;min-width:1.7em;text-align:center;padding:0 5px;border-
   <div class="ov" id="over" hidden><h2 id="winTxt"></h2><p id="finalTxt"></p><p id="waitTxt" hidden>等房主按「再來一局」</p><div class="row"><button id="again">再來一局</button><button id="menuBtn">回到封面</button></div></div>
 </div>
 <div class="touch" id="touch">
-  <div><button data-k="L">◀</button><button data-k="R">▶</button><button data-k="D">▼</button></div>
-  <div><button data-k="X">3點</button><button data-k="Y">5點</button><button data-k="H">扣</button><button data-k="J">跳</button></div>
+  <div><button data-k="L">◀</button><button data-k="R">▶</button><button data-k="J">▲</button><button data-k="D">▼</button></div>
+  <div><button data-k="X">招式</button><button data-k="S">救球</button><button data-k="H">扣球</button></div>
 </div>
-<p class="help">1P：<kbd>A</kbd><kbd>D</kbd> 移動 <kbd>W</kbd> 跳 <kbd>F</kbd> 扣球 <kbd>G</kbd> 3點招 <kbd>H</kbd> 5點招　2P：方向鍵 <kbd>Enter</kbd> 扣球 <kbd>/</kbd> 3點招 <kbd>右Shift</kbd> 5點招　<kbd>P</kbd> 暫停 <kbd>M</kbd> 音樂</p>
+<p class="help">1P：<kbd>A</kbd><kbd>D</kbd> 移動 <kbd>W</kbd> 跳 <kbd>F</kbd> 扣球 <kbd>空白鍵</kbd> 救球 <kbd>R</kbd> 招式(3點或5點)　2P：方向鍵 <kbd>Enter</kbd> 扣球 <kbd>.</kbd> 救球 <kbd>/</kbd> 招式　<kbd>P</kbd> 暫停 <kbd>M</kbd> 音樂</p>
 </div>
 <script>
 {
@@ -108,7 +109,7 @@ const SK=[{n3:'旋葉飛刃',n5:'霹靂雷擊',k3:'leaf',k5:'bolt',col:'#ff9a2e'
 let mode=1,level=1,speed=1,WIN=15,soundOn=true,musicOn=true;
 let state='title',score=[0,0],server=0,pauseT=0,shake=0,frame=0,msg='',msgT=0,winner=-1;
 let weather='sun',rainT=0;const MV={leaf:'旋葉飛刃',cloud:'烏雲罩頂',bolt:'霹靂雷擊',water:'激流水砲',glare:'怒目瞪眼',song:'魔音歌唱'},KINDS=['leaf','cloud','bolt','water','glare','song'];
-let fruits=[],fruitT=420,supT=[0,0],boost=[0,0],streak=[0,0],pendTf=-1,rally=0,hitStop=0,rings=[],scoreBump=[0,0],rallyPop=0;
+let zoomP=0,lineT=0,lineX=0,lineY=0,fruits=[],fruitT=420,supT=[0,0],boost=[0,0],streak=[0,0],pendTf=-1,rally=0,hitStop=0,rings=[],scoreBump=[0,0],rallyPop=0;
 const FRUIT={berry:{n:'能量莓',w:30},peach:{n:'回復蜜桃',w:20},star:{n:'星光果',w:12},chili:{n:'火焰辣椒',w:20},shroom:{n:'怪怪菇',w:18}};
 let net=null,evq=[],evId=0,titleRain=Math.random()<.4,skyBolt=null;
 let en=[0,0],qte=null,seenQ=[0,0,0,0],lastW='',flashT=0,lastHit=-1,cast=null,darkCloud=null,titleSel=0;
@@ -161,7 +162,7 @@ setInterval(()=>{
 },25);
 
 // ---------- entities ----------
-function mkP(side){return{side,x:side?600:200,y:GROUND-PR,vx:0,vy:0,air:false,spikeT:0,dive:0,diveDir:0,cd:0,sq:0,ai:side===1&&mode===1&&!net,aiErr:0,stun:0,para:0,frz:0,small:0,big:0,ghost:[],slow:0,queued:0,ctl:{}}}
+function mkP(side){return{side,x:side?600:200,y:GROUND-PR,vx:0,vy:0,air:false,spikeT:0,dive:0,diveDir:0,cd:0,sq:0,ai:side===1&&mode===1&&!net,aiErr:0,rcd:0,rs:0,stun:0,para:0,frz:0,small:0,big:0,ghost:[],slow:0,queued:0,ctl:{}}}
 let P=[mkP(0),mkP(1)];
 const ball={x:200,y:100,vx:0,vy:0,rot:0,spin:0,trail:[],power:0};
 function resetRally(){
@@ -173,8 +174,8 @@ function pickWeather(first){const w=opt.weather;weather=w==='sun'?'sun':w==='rai
 function newGame(){en=[0,0];fruits=[];fruitT=420;supT=[0,0];boost=[0,0];streak=[0,0];pendTf=-1;rings=[];cast=null;darkCloud=null;score=[0,0];pickWeather(true);server=0;winner=-1;resetRally();state='serve';pauseT=60;msg='準備！';msgT=60;}
 
 // ---------- input ----------
-const MAP={KeyA:'0L',KeyD:'0R',KeyW:'0J',KeyS:'0D',KeyF:'0H',KeyG:'0X',KeyH:'0Y',
-  ArrowLeft:'1L',ArrowRight:'1R',ArrowUp:'1J',ArrowDown:'1D',Enter:'1H',NumpadEnter:'1H',Slash:'1X',Numpad1:'1X',ShiftRight:'1Y',Numpad2:'1Y'};
+const MAP={KeyA:'0L',KeyD:'0R',KeyW:'0J',KeyS:'0D',KeyF:'0H',KeyR:'0X',KeyG:'0X',Space:'0S',
+  ArrowLeft:'1L',ArrowRight:'1R',ArrowUp:'1J',ArrowDown:'1D',Enter:'1H',NumpadEnter:'1H',Slash:'1X',Numpad1:'1X',Period:'1S',Numpad0:'1S'};
 function kid(code){let m=MAP[code];if(!m)return null;if(mode!==2&&m[0]==='1')m='0'+m[1];return m}
 addEventListener('keydown',e=>{
   audio();
@@ -231,7 +232,7 @@ function aiControl(p){
 // ---------- physics ----------
 function control(p){
   const s=p.side+'';
-  const c=(net&&net.role==='host'&&p.side===1)?remoteCtl():p.ai?aiControl(p):{L:keys[s+'L'],R:keys[s+'R'],J:keys[s+'J'],D:keys[s+'D'],H:keys[s+'H'],Hp:pressed[s+'H'],X:pressed[s+'X'],Y:pressed[s+'Y']};
+  const c=(net&&net.role==='host'&&p.side===1)?remoteCtl():p.ai?aiControl(p):{L:keys[s+'L'],R:keys[s+'R'],J:keys[s+'J'],D:keys[s+'D'],H:keys[s+'H'],Hp:pressed[s+'H'],X:pressed[s+'X'],Y:pressed[s+'Y'],S:pressed[s+'S']};
   if(p.para>0||p.frz>0)return{X:c.X,Y:c.Y};
   if(p.stun>0)return{L:c.R,R:c.L,X:c.X,Y:c.Y};
   return c;
@@ -242,6 +243,10 @@ function addFx(img,x,y,s,l){netEv(['f',img,x|0,y|0,s,l]);fx.push({img,x,y,s,l,L:
 function rad(p){return p.small>0?PR*.6:p.big>0?PR*1.45:PR}
 function stepPlayer(p,c){
   let spd=p.ai?[3.6,4.6,5.4][level]:5.2;const SUP=supT[p.side]>0;if(SUP)spd*=1.3;if(p.big>0)spd*=.8;if(p.slow>0){spd*=.55;p.slow--}if(darkCloud&&darkCloud.side===p.side)spd*=.5;
+  if(p.rcd>0)p.rcd--;if(p.rs>0)p.rs--;
+  if(c.S&&p.rcd<=0&&p.dive<=0&&state!=='point'){
+    p.rcd=50;p.rs=22;const ddx=ball.x-p.x;p.dive=22;p.diveDir=ddx>0?1:-1;p.vx=Math.max(-13,Math.min(13,ddx*.32));p.vy=ball.y<p.y-45?-11.5:-5;p.air=true;
+    ring(p.x,p.y,'#8be36a');ring(p.x,p.y,'#fff');burst(p.x,p.y,16,'#c8ff9e',5);dust(p.x,GROUND,4);pop('救！',p.x,p.y-60,30,'#c8ff9e');snd(330,.18,'triangle',.07,900);zoomP=Math.max(zoomP,.02)}
   if(p.dive>0){p.dive--;p.vx*=.95;if(!p.air)p.vx*=.85}
   else{
     p.vx=(c.R?spd:0)-(c.L?spd:0);
@@ -267,17 +272,19 @@ function hitBall(p){
   const pr=rad(p);
   if(p.para>0)return;
   const dx=ball.x-p.x,dy=ball.y-p.y,d=Math.hypot(dx,dy);
-  if(d>=pr+BR||p.cd>0)return;
+  if(d>=pr+BR+(p.rs>0?28:0)||p.cd>0)return;
   const nx=dx/(d||1),ny=dy/(d||1);ball.x=p.x+nx*(pr+BR+.5);ball.y=p.y+ny*(pr+BR+.5);
   const fwd=p.side?-1:1,c=p.ctl||{};
   if(p.air&&p.spikeT>0&&ball.y<p.y+12){
     const back=p.side?c.R:c.L;let vy=3;if(c.D)vy=11;else if(c.J)vy=-7;
     const sp2=supT[p.side]>0?1.25:1;ball.vx=fwd*(back?8:16)*sp2;ball.vy=vy*sp2;ball.power=40;ball.fire=supT[p.side]>0?40:0;ball.spin=fwd*.5;p.spikeT=0;
     hitStop=5;ring(ball.x,ball.y,ball.fire?'#ff8a3d':'#fff');if(ball.fire)pop('烈焰扣殺！',ball.x,ball.y-64,34,'#ff9a3d');
-    shake=10;addFx('fx1',ball.x,ball.y,.7,14);
+    shake=12;zoomP=Math.max(zoomP,.06);lineT=12;lineX=ball.x;lineY=ball.y;burst(ball.x,ball.y,18,ball.fire?'#ffb347':'#fff6a8',8);addFx('fx1',ball.x,ball.y,.7,14);
     pop(['砰！','啪！','咻！'][Math.floor(Math.random()*3)],ball.x,ball.y-34,40,'#ffe14a');snd(880,.18,'sawtooth',.09,220);noise(.12,.08,2000);
   }else{
     ball.vx=nx*7+p.vx*.35;ball.vy=Math.min(-10.5,ny*8-(p.air?1.5:0));if(p.dive>0)ball.vy=-12;
+    if(p.rs>0){ball.vx=fwd*5+nx*1.5;ball.vy=-14;p.rs=0;hitStop=6;shake=Math.max(shake,9);zoomP=Math.max(zoomP,.05);lineT=10;lineX=ball.x;lineY=ball.y;
+      ring(ball.x,ball.y,'#c8ff9e');burst(ball.x,ball.y,22,'#c8ff9e',6);pop('救起來了！',ball.x,ball.y-56,36,'#c8ff9e');snd(740,.2,'square',.08,1300)}
     ball.spin=ball.vx*.03;ball.power=0;snd(520,.08,'square',.06,400);burst(ball.x,ball.y,8,'#fff',3);
   }
   p.cd=10;lastHit=p.side;
@@ -302,7 +309,7 @@ function stepBall(){
   ball.trail.push({x:ball.x,y:ball.y});while(ball.trail.length>(ball.power>0?14:9))ball.trail.shift();
   if(ball.power>0)ball.power--;if(ball.fire>0)ball.fire--;
   if(ball.y>=GROUND-BR){ball.y=GROUND-BR;
-    if(live){const s=ball.x<NETX?1:0;score[s]++;scoreBump[s]=24;server=s;state='point';pauseT=80;shake=12;dust(ball.x,GROUND,4);ring(ball.x,GROUND-6,'#ffe9b0');
+    if(live){const s=ball.x<NETX?1:0;score[s]++;scoreBump[s]=24;server=s;state='point';pauseT=80;shake=14;zoomP=.07;for(let q=0;q<5;q++)burst(s?600:200,200,14,['#ffd23f','#ff6b6b','#6bd6ff','#8be36a','#fff'][q],9);dust(ball.x,GROUND,4);ring(ball.x,GROUND-6,'#ffe9b0');
       streak[s]++;streak[1-s]=0;if(streak[s]===3&&supT[s]<=0){pendTf=s;pop('三連分！準備變身',P[s].x,P[s].y-90,28,'#ffd23f')}
       burst(ball.x,GROUND,24,'#f3d29a',5);snd(s?330:660,.35,'square',.08,s?110:990);
       if(score[s]>=WIN){winner=s;pauseT=110}
@@ -666,9 +673,9 @@ function drawHUD(){
     for(let k=0;k<5;k++){const on=k<en[i];ctx.fillStyle='#1c2a44';ctx.fillRect(bx+k*35-2,by+16,32,12);
       ctx.fillStyle=on?(en[i]>=5?(frame%20<10?'#fff':'#ffe14a'):en[i]>=3&&k<3?'#8be36a':'#ffe14a'):'#ffffff40';ctx.fillRect(bx+k*35,by+18,28,8)}
     ctx.fillStyle='#ff6b6b';ctx.fillRect(bx+2*35+28,by+15,3,14);
-    const keysTxt=mode===1&&i===1?['電腦','電腦']:mode===3?['G','H']:i?['/','右Shift']:['G','H'];
+    const kk=mode===1&&i===1?'電腦':mode===3?'招式鈕':i&&mode===2?'/':'R';const keysTxt=[kk,kk];
     ctx.font='900 12px '+FONT;ctx.lineWidth=4;
-    const t3=keysTxt[0]+' ？3點招',t5=keysTxt[1]+' ？5點招';if(P[i].queued&&frame%16<8){ctx.globalAlpha=.3}
+    const t3=keysTxt[0]+' ？3點招',t5='同鍵 ？5點招';if(P[i].queued&&frame%16<8){ctx.globalAlpha=.3}
     ctx.textAlign='left';ctx.strokeText(t3,bx,by+44);ctx.fillStyle=en[i]>=3?'#c8ff9e':'#ffffff80';ctx.fillText(t3,bx,by+44);
     ctx.textAlign='right';ctx.strokeText(t5,bx+bw,by+44);ctx.fillStyle=en[i]>=5?'#ffe14a':'#ffffff80';ctx.fillText(t5,bx+bw,by+44);ctx.textAlign='center';ctx.globalAlpha=1;
   }
@@ -722,11 +729,16 @@ function drawSun(){
 }
 function drawRings(){for(const r of rings){const k=r.t/24;ctx.strokeStyle=r.col;ctx.globalAlpha=Math.max(0,1-k);ctx.lineWidth=6*(1-k)+1;ctx.beginPath();ctx.ellipse(r.x,r.y,10+k*80,(10+k*80)*.7,0,0,7);ctx.stroke()}ctx.globalAlpha=1}
 function drawVignette(){const g=ctx.createRadialGradient(W/2,H/2,H*.35,W/2,H/2,H*.95);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,cast?'rgba(10,5,30,.55)':'rgba(10,20,50,.28)');ctx.fillStyle=g;ctx.fillRect(0,0,W,H)}
+function drawSpeedLines(){
+  if(lineT<=0)return;const k=lineT/12;ctx.save();ctx.globalAlpha=k*.8;ctx.strokeStyle='#fff';ctx.lineCap='round';
+  for(let i=0;i<22;i++){const a=i/22*Math.PI*2+lineT*.05,r1=30+(1-k)*60,r2=r1+40+((i*37)%50);ctx.lineWidth=2+(i%3);ctx.beginPath();ctx.moveTo(lineX+Math.cos(a)*r1,lineY+Math.sin(a)*r1);ctx.lineTo(lineX+Math.cos(a)*r2,lineY+Math.sin(a)*r2);ctx.stroke()}
+  ctx.restore()}
 function draw(){
   if(net&&net.role==='host'&&frame%2===0)hostSend();
   if(state==='title'||state==='lobby'){drawTitle();drawVignette();return}
   ctx.save();if(shake>0)ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);camera();
-  drawScene();drawSun();drawNet();fruits.forEach(drawFruit);P.forEach(drawPlayer);drawBall();drawRings();drawLeaves();drawDarkCloud();drawRain();drawFX();drawCast();
+  if(zoomP>.002){ctx.translate(W/2,H/2);ctx.scale(1+zoomP,1+zoomP);ctx.translate(-W/2,-H/2)}
+  drawScene();drawSun();drawNet();fruits.forEach(drawFruit);P.forEach(drawPlayer);drawBall();drawRings();drawLeaves();drawDarkCloud();drawRain();drawFX();drawSpeedLines();drawCast();
   ctx.restore();drawVignette();drawHUD();drawQte();
   if(rally>=3&&(state==='play'||state==='serve')){const k=1+rallyPop/40;ctx.save();ctx.translate(W/2,96);ctx.scale(k,k);ctx.font='900 20px '+FONT;ctx.textAlign='center';ctx.lineWidth=6;ctx.strokeStyle='#1c2a44';const t='連續回球 ×'+rally;ctx.strokeText(t,0,0);ctx.fillStyle=rally>=10?'#ff8a3d':rally>=6?'#ffd23f':'#fff';ctx.fillText(t,0,0);ctx.restore()}
   if(flashT>0){ctx.fillStyle=`rgba(255,255,255,${flashT/12})`;ctx.fillRect(0,0,W,H)}
@@ -738,7 +750,7 @@ function tickFx(){
   for(const f of fx){f.x+=f.vx;f.y+=f.vy;f.l--}for(let i=fx.length-1;i>=0;i--)if(fx[i].l<=0)fx.splice(i,1);
   for(let i=pops.length-1;i>=0;i--)if(--pops[i].l<=0)pops.splice(i,1);
   for(const r of rings)r.t++;rings=rings.filter(r=>r.t<24);for(let i=0;i<2;i++)if(scoreBump[i]>0)scoreBump[i]--;if(rallyPop>0)rallyPop--;
-  if(shake>0){shake*=.86;if(shake<.5)shake=0}if(msgT>0)msgT--;if(flashT>0)flashT--;
+  if(shake>0){shake*=.86;if(shake<.5)shake=0}if(zoomP>0)zoomP*=.86;if(lineT>0)lineT--;if(shake>9&&frame%6===0&&navigator.vibrate)try{navigator.vibrate(35)}catch(e){}if(msgT>0)msgT--;if(flashT>0)flashT--;
 }
 function update(){
   frame++;
@@ -751,7 +763,7 @@ function update(){
   for(let i=0;i<2;i++)if(supT[i]>0&&state==='play')supT[i]--;
   if(state==='play')stepFruits();
   const c=P.map(control);
-  P.forEach((p,i)=>{if(c[i].Y)tryCast(p,5);else if(c[i].X)tryCast(p,3);else if(p.queued&&!cast&&(state==='play'||state==='serve'))tryCast(p,p.queued)});
+  P.forEach((p,i)=>{if(c[i].Y)tryCast(p,5);else if(c[i].X)tryCast(p,en[i]>=5?5:3);else if(p.queued&&!cast&&(state==='play'||state==='serve'))tryCast(p,p.queued)});
   if(cast){for(const k in pressed)delete pressed[k];return}
   if(state==='serve'){pauseT--;if(pauseT<=0)state='play';else{ball.vy=0;ball.vx=0}}
   P.forEach((p,i)=>stepPlayer(p,c[i]));
@@ -792,7 +804,7 @@ $('resume').onclick=togglePause;$('gp').onclick=()=>{closeDD();togglePause()};
 function showOver(){$('winTxt').textContent=NAMES[winner]+' 獲勝！';$('again').hidden=!!(net&&net.role==='guest');$('waitTxt').hidden=!(net&&net.role==='guest');
   $('finalTxt').textContent=`比數 ${score[0]} : ${score[1]}`+(mode===1?(winner===0?'　你贏了電腦，太強了！':'　再接再厲！'):'');$('over').hidden=false;snd(523,.5,'triangle',.08,1046)}
 // ---------- online play: WebRTC peer-to-peer via PeerJS (host runs the game, guest sends keys) ----------
-const gIn={L:0,R:0,J:0,D:0,H:0,hc:0,xc:0,yc:0,lc:0,rc:0,jc:0,dc:0},seen={hc:0,xc:0,yc:0};let rIn={L:0,R:0,J:0,D:0,H:0,hc:0,xc:0,yc:0},lastV=-1,lastEv=0;
+const gIn={sc:0,L:0,R:0,J:0,D:0,H:0,hc:0,xc:0,yc:0,lc:0,rc:0,jc:0,dc:0},seen={sc:0,hc:0,xc:0,yc:0};let rIn={sc:0,L:0,R:0,J:0,D:0,H:0,hc:0,xc:0,yc:0},lastV=-1,lastEv=0;
 const st=t=>{$('onStatus').textContent=t};
 const PREFIX='fluffy-volley-2026-';
 function openOnline(){closeDD();$('online').hidden=false;$('onMenu').hidden=false;st(window.Peer?'':'連線元件載入中，請稍等幾秒…')}
@@ -800,10 +812,10 @@ $('onCancel').onclick=()=>{leaveNet();$('online').hidden=true;state='title'};
 function wire(conn){
   net.conn=conn;
   conn.on('open',()=>{net.peer=1;$('online').hidden=true;
-    if(net.role==='host'){seen.hc=rIn.hc;seen.xc=rIn.xc;seen.yc=rIn.yc;startGame(3)}
+    if(net.role==='host'){seen.sc=rIn.sc;seen.hc=rIn.hc;seen.xc=rIn.xc;seen.yc=rIn.yc;startGame(3)}
     else{mode=3;$('touch').classList.toggle('show',true);guestInput('0Z',false)}});
   conn.on('data',d=>{if(!net)return;
-    if(net.role==='host'&&d&&Array.isArray(d.i)){const i=d.i;rIn={L:i[0],R:i[1],J:i[2],D:i[3],H:i[4],hc:i[5],xc:i[6],yc:i[7],lc:i[8]|0,rc:i[9]|0,jc:i[10]|0,dc:i[11]|0}}
+    if(net.role==='host'&&d&&Array.isArray(d.i)){const i=d.i;rIn={L:i[0],R:i[1],J:i[2],D:i[3],H:i[4],hc:i[5],xc:i[6],yc:i[7],lc:i[8]|0,rc:i[9]|0,jc:i[10]|0,dc:i[11]|0,sc:i[12]|0}}
     if(net.role==='guest'&&d&&d.s&&d.s.v!==lastV){lastV=d.s.v;applySnap(d.s)}});
   conn.on('close',()=>{if(net&&net.peer){net.peer=null;dropped()}});
   conn.on('error',()=>{});
@@ -827,9 +839,9 @@ $('mkRoom').onclick=()=>{audio();enter(String(Math.floor(1000+Math.random()*9000
 $('joinRoom').onclick=()=>{audio();const c=$('codeIn').value.trim();if(!/^\d{4}$/.test(c)){st('請輸入 4 位數字的房間代碼');return}enter(c,'guest')};
 function dropped(){msg='對手離線了';msgT=120;setTimeout(()=>{if(!net||!net.peer){toTitle();$('online').hidden=false;$('onMenu').hidden=false;st('對手已離線，連線結束。')}},1500)}
 function leaveNet(){if(!net)return;const n=net;net=null;try{n.conn&&n.conn.close()}catch(e){}try{n.pr.destroy()}catch(e){}evq=[];lastV=-1;lastEv=0;$('again').hidden=false;$('waitTxt').hidden=true}
-function remoteCtl(){const c={L:rIn.L,R:rIn.R,J:rIn.J,D:rIn.D,H:rIn.H,Hp:rIn.hc>seen.hc,X:rIn.xc>seen.xc,Y:rIn.yc>seen.yc};seen.hc=rIn.hc;seen.xc=rIn.xc;seen.yc=rIn.yc;return c}
-function guestInput(id,down){const k=id[1];if(down){if(k==='L')gIn.lc++;if(k==='R')gIn.rc++;if(k==='J')gIn.jc++;if(k==='D')gIn.dc++;if(k==='H')gIn.hc++;if(k==='X')gIn.xc++;if(k==='Y')gIn.yc++}if('LRJDH'.includes(k))gIn[k]=down?1:0;
-  if(net&&net.conn&&net.conn.open)net.conn.send({i:[gIn.L,gIn.R,gIn.J,gIn.D,gIn.H,gIn.hc,gIn.xc,gIn.yc,gIn.lc,gIn.rc,gIn.jc,gIn.dc]})}
+function remoteCtl(){const c={L:rIn.L,R:rIn.R,J:rIn.J,D:rIn.D,H:rIn.H,Hp:rIn.hc>seen.hc,X:rIn.xc>seen.xc,Y:rIn.yc>seen.yc,S:rIn.sc>seen.sc};seen.sc=rIn.sc;seen.hc=rIn.hc;seen.xc=rIn.xc;seen.yc=rIn.yc;return c}
+function guestInput(id,down){const k=id[1];if(down){if(k==='L')gIn.lc++;if(k==='R')gIn.rc++;if(k==='J')gIn.jc++;if(k==='D')gIn.dc++;if(k==='H')gIn.hc++;if(k==='X')gIn.xc++;if(k==='Y')gIn.yc++;if(k==='S')gIn.sc++}if('LRJDH'.includes(k))gIn[k]=down?1:0;
+  if(net&&net.conn&&net.conn.open)net.conn.send({i:[gIn.L,gIn.R,gIn.J,gIn.D,gIn.H,gIn.hc,gIn.xc,gIn.yc,gIn.lc,gIn.rc,gIn.jc,gIn.dc,gIn.sc]})}
 const rd=v=>Math.round(v*10)/10;
 let snapV=0;
 function hostSend(){
@@ -867,5 +879,6 @@ function guestStep(){
 requestAnimationFrame(loop);
 }
 </script>
+<script>if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{})</script>
 </body>
 </html>

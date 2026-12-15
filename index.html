@@ -469,7 +469,7 @@ h2,h3{font-family:Anton,Impact,"Noto Sans TC",sans-serif;letter-spacing:.06em;fo
   </div>
 </section>
 
-<div id="netm"><div class="card"><h3>連線 1V1</h3><p>兩個人各開這個遊戲頁面。主機按「我是主機」取得 4 碼房號，傳給朋友；朋友按「我要加入」輸入房號，就會自動開打。主機選的場地與時間會套用到雙方。</p><div id="nBody"></div><div id="nSt"></div><div class="nrow"><button id="nClose">關閉</button></div></div></div>
+<div id="netm"><div class="card"><h3>連線 1V1</h3><p>兩個人各開這個遊戲頁面。主機按「我是主機」，把「邀請碼」（或房號）傳給朋友；朋友按「我要加入」貼上，再把「回覆碼」傳回給主機（在 claude.ai 上則只需輸入 4 碼房號），就會自動開打。主機選的場地與時間會套用到雙方。</p><div id="nBody"></div><div id="nSt"></div><div class="nrow"><button id="nClose">關閉</button></div></div></div>
 <section id="hud" class="scr">
   <div id="sb"><div class="row home"><span class="tn" id="hn">HOME 主隊</span><b id="hs">0</b></div>
     <div class="clk"><svg viewBox="0 0 64 64"><circle class="bg" cx="32" cy="32" r="27"/><circle id="clkR" class="fg" cx="32" cy="32" r="27"/></svg><b id="clock">5:00</b></div>
@@ -1757,7 +1757,8 @@ addEventListener('blur',()=>{for(const k in K)K[k]=false});
 
 /* ---------- online 1v1 (relay through the page's "room" capability; room code pairing) ---------- */
 const NET={role:null,room:null,code:'',id:Math.random().toString(36).slice(2,8),open:false,K:{},evq:[],acc:0,snap:null,seq:0,lastQ:-1,peerC:null,gid:0,hiT:null,ksT:0,lastRx:0,lastGo:null,_lost:0};
-NET.tx=o=>{try{if(NET.room)NET.room.emit('n',{c:NET.code,f:NET.id,m:o})}catch(e){}};
+NET.rtc=null;
+NET.tx=o=>{try{if(NET.rtc){const ch=(o.t==='s'||o.t==='ks')?NET.rtc.sc:NET.rtc.rc;if(ch&&ch.readyState==='open')ch.send(JSON.stringify(o))}else if(NET.room)NET.room.emit('n',{c:NET.code,f:NET.id,m:o})}catch(e){}};
 NET.send=NET.tx;NET.sendS=NET.tx;
 NET.keySend=()=>NET.tx({t:'ks',k:Object.keys(K).filter(x=>K[x])});
 NET.ev=(t,a)=>{if(NET.role==='host'&&NET.open&&G.net&&G.net.role==='host'&&NET.evq.length<30)NET.evq.push([t,a])};
@@ -1768,7 +1769,8 @@ flash=(...a)=>{_o.flash(...a);NET.ev('fl',[])};
 emit=(pos,n,col,o)=>{_o.emit(pos,n,col,o);if(n>=5&&pos)NET.ev('em',[[pos.x,pos.y,pos.z],n,col,o||{}])};
 for(const k of Object.keys(_o.sfx)){const f=_o.sfx[k];sfx[k]=(...a)=>{f(...a);NET.ev('sf',[k,a])}}
 NET.status=t=>{const e=$('#nSt');if(e)e.textContent=t};
-NET.close=()=>{const r=NET.room;NET.room=null;G.net=null;NET.role=null;NET.open=false;NET.K={};NET.evq=[];NET.snap=null;NET.lastQ=-1;NET.peerC=null;NET._lost=0;NET.code='';clearInterval(NET.hiT);NET.hiT=null;try{r&&r.leave&&r.leave()}catch(e){}};
+NET.close=()=>{const r=NET.room;NET.room=null;G.net=null;NET.role=null;NET.open=false;NET.K={};NET.evq=[];NET.snap=null;NET.lastQ=-1;NET.peerC=null;NET._lost=0;NET.code='';clearInterval(NET.hiT);NET.hiT=null;try{r&&r.leave&&r.leave()}catch(e){}
+ if(NET.rtc){const x=NET.rtc;NET.rtc=null;try{x.rc&&x.rc.close();x.sc&&x.sc.close();x.pc.onconnectionstatechange=null;x.pc.close()}catch(e){}}};
 NET.lost=()=>{if(NET._lost)return;NET._lost=1;toastMenu('連線中斷');if(G.mode==='match'){$('#end').classList.remove('on');quitMatch('sTeam')}else NET.status('連線中斷，請重新建立房間')};
 NET.rematch=()=>{if(!NET.peerC)return;const p={court:settings.court,min:settings.min,rule:settings.rule};NET.gid=Date.now();NET.lastGo={t:'go',gid:NET.gid,host:created,guest:NET.peerC,p};NET.tx(NET.lastGo);NET.run('host',created,NET.peerC,p)};
 NET.run=(role,h,g,p)=>{clearInterval(NET.hiT);NET.hiT=null;NET.open=true;NET.lastRx=performance.now();Object.assign(settings,{court:p.court,min:p.min,rule:p.rule});$('#netm').classList.remove('on');$('#end').classList.remove('on');au();NET.lastQ=-1;NET.snap=null;NET.K={};startMatch({role,host:h,guest:g})};
@@ -1812,16 +1814,39 @@ NET.guestTick=dt=>{G.time+=dt;const m=NET.snap;
 const CODEC='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 async function netJoinRoom(code){const R=window.claude&&claude.use?await claude.use('room'):null;if(!R)return false;
  const room=R.join?await R.join('bc-'+String(code).toLowerCase()):R;NET.room=room;NET.code=code;room.on('n',d=>{if(!d||d.c!==NET.code||d.f===NET.id)return;NET.lastRx=performance.now();NET.msg(d.m)});return true}
+/*RTC*/
+/* WebRTC fallback (used when the page is not inside claude.ai, e.g. GitHub Pages): pairing by copy-paste codes */
+const RTC_ICE={iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']}]};
+async function roomAvail(){try{return !!(window.claude&&claude.use&&await claude.use('room'))}catch(e){return false}}
+function rtcMk(role){NET.close();const pc=new RTCPeerConnection(RTC_ICE);NET.rtc={pc,rc:null,sc:null};NET.role=role;
+ pc.onconnectionstatechange=()=>{const s=pc.connectionState;if(s==='connected')NET.status('已連線！');else if(s==='connecting')NET.status('連線中…');else if(s==='failed')NET.status('連線失敗：雙方網路可能擋住 P2P，換同一個 Wi‑Fi 或換網路再試');if((s==='failed'||s==='closed')&&(G.net||NET.open))NET.lost()};return pc}
+function rtcAttach(ch){ch.onmessage=e=>{try{NET.lastRx=performance.now();NET.msg(JSON.parse(e.data))}catch(err){}};
+ if(ch.label==='r'){NET.rtc.rc=ch;const op=()=>{NET.open=true;NET.lastRx=performance.now();if(NET.role==='guest'){const hi=()=>NET.tx({t:'hi',c:created});hi();NET.hiT=setInterval(hi,1000)}};if(ch.readyState==='open')op();else ch.onopen=op;ch.onclose=()=>{if(NET.rtc&&(G.net||NET.open))NET.lost()}}else NET.rtc.sc=ch}
+async function rtcPack(desc){const s=JSON.stringify({t:desc.type,s:desc.sdp});
+ try{if(window.CompressionStream){const cs=new CompressionStream('deflate-raw');const w=cs.writable.getWriter();w.write(new TextEncoder().encode(s));w.close();const buf=new Uint8Array(await new Response(cs.readable).arrayBuffer());let b='';for(const x of buf)b+=String.fromCharCode(x);return 'Z'+btoa(b)}}catch(e){}
+ return 'R'+btoa(unescape(encodeURIComponent(s)))}
+async function rtcUnpack(code){code=String(code).replace(/\s+/g,'');const mk=code[0],b=atob(code.slice(1));let s;
+ if(mk==='Z'){const u=Uint8Array.from(b,c=>c.charCodeAt(0));const ds=new DecompressionStream('deflate-raw');const w=ds.writable.getWriter();w.write(u);w.close();s=await new Response(ds.readable).text()}else s=decodeURIComponent(escape(b));
+ const o=JSON.parse(s);return{type:o.t,sdp:o.s}}
+function rtcGathered(pc){return new Promise(res=>{if(pc.iceGatheringState==='complete')return res();const f=()=>{if(pc.iceGatheringState==='complete'){pc.removeEventListener('icegatheringstatechange',f);res()}};pc.addEventListener('icegatheringstatechange',f);setTimeout(res,6000)})}
+function rtcCopy(sel){const t=$(sel);t.focus();t.select();let ok=false;try{ok=document.execCommand('copy')}catch(e){}try{navigator.clipboard&&navigator.clipboard.writeText(t.value)}catch(e){}NET.status(ok?'已複製，貼給對方吧':'已選取，請按 Ctrl+C 複製')}
+async function netHostRTC(){NET.status('產生邀請碼中…');$('#nBody').innerHTML='';
+ try{const pc=rtcMk('host');rtcAttach(pc.createDataChannel('r'));rtcAttach(pc.createDataChannel('s',{ordered:false,maxRetransmits:0}));await pc.setLocalDescription(await pc.createOffer());await rtcGathered(pc);const code=await rtcPack(pc.localDescription);
+  $('#nBody').innerHTML='<label>① 把這串「邀請碼」傳給對方</label><textarea id="nOut" readonly></textarea><button id="nCp">複製邀請碼</button><label>② 貼上對方傳回來的「回覆碼」</label><textarea id="nIn" placeholder="在這裡貼上回覆碼"></textarea><button id="nOk" class="big">連線並開始</button>';
+  $('#nOut').value=code;$('#nCp').onclick=()=>rtcCopy('#nOut');
+  $('#nOk').onclick=async()=>{try{await pc.setRemoteDescription(await rtcUnpack($('#nIn').value));NET.status('連線中… 成功後會自動開打')}catch(e){NET.status('回覆碼格式不對，請重新貼上')}};NET.status('等待對方的回覆碼')}catch(e){NET.status('這個瀏覽器不支援連線功能')}}
+function netJoinRTC(){NET.close();$('#nBody').innerHTML='<label>① 貼上主機給你的「邀請碼」</label><textarea id="nIn" placeholder="在這裡貼上邀請碼"></textarea><button id="nOk" class="big">產生回覆碼</button><label>② 把這串「回覆碼」傳給主機</label><textarea id="nOut" readonly></textarea><button id="nCp">複製回覆碼</button>';$('#nCp').onclick=()=>rtcCopy('#nOut');
+ $('#nOk').onclick=async()=>{try{NET.status('產生回覆碼中…');const d=await rtcUnpack($('#nIn').value);const pc=rtcMk('guest');pc.ondatachannel=e=>rtcAttach(e.channel);await pc.setRemoteDescription(d);await pc.setLocalDescription(await pc.createAnswer());await rtcGathered(pc);$('#nOut').value=await rtcPack(pc.localDescription);NET.status('把回覆碼傳給主機，等他貼上後會自動開始')}catch(e){NET.status('邀請碼格式不對，請重新貼上');NET.close()}}}
 function netHome(){NET.close();$('#nBody').innerHTML='<div class="nrow"><button id="nHost" class="big">我是主機<small>建立房間，取得房號</small></button><button id="nJoin" class="big">我要加入<small>輸入主機給的房號</small></button></div>';$('#nHost').onclick=netHost;$('#nJoin').onclick=netJoin;NET.status('')}
-async function netHost(){NET.close();let code='';for(let i=0;i<4;i++)code+=CODEC[Math.floor(Math.random()*CODEC.length)];NET.status('建立房間中…');
- try{if(!await netJoinRoom(code)){NET.status('連線 1v1 目前只能在 claude.ai 的作品頁面使用');return}}catch(e){NET.status('建立房間失敗：'+(e&&e.message||e));return}
+async function netHost(){if(!await roomAvail())return netHostRTC();NET.close();let code='';for(let i=0;i<4;i++)code+=CODEC[Math.floor(Math.random()*CODEC.length)];NET.status('建立房間中…');
+ try{if(!await netJoinRoom(code)){NET.status('此頁面目前無法連線（需要在 claude.ai 上開啟這個作品）');return}}catch(e){NET.status('建立房間失敗：'+(e&&e.message||e));return}
  NET.role='host';NET.open=true;NET.lastRx=performance.now();
  $('#nBody').innerHTML='<label>把這個房號傳給朋友</label><div class="ncode" id="nCode"></div><button id="nCp">複製房號</button><p style="margin-top:12px">朋友打開同一個遊戲連結，按「連線 1v1」→「我要加入」→ 輸入房號。對方一加入就會自動開打。</p>';
  $('#nCode').textContent=code;$('#nCp').onclick=()=>{try{navigator.clipboard.writeText(code);NET.status('已複製房號')}catch(e){NET.status('請直接把房號 '+code+' 告訴對方')}};NET.status('等待對方加入…');
  setTimeout(()=>{if(NET.role==='host'&&!G.net&&$('#netm').classList.contains('on'))NET.status('還沒有人加入。若對方已輸入房號卻連不上，可能是他沒有「可互動」權限（見說明）')},25000)}
-function netJoin(){NET.close();$('#nBody').innerHTML='<label>輸入主機給你的房號</label><input id="nIn" maxlength="4" autocomplete="off" placeholder="例如 K7QX"><button id="nOk" class="big">加入</button>';
+async function netJoin(){if(!await roomAvail())return netJoinRTC();NET.close();$('#nBody').innerHTML='<label>輸入主機給你的房號</label><input id="nIn" maxlength="4" autocomplete="off" placeholder="例如 K7QX"><button id="nOk" class="big">加入</button>';
  $('#nOk').onclick=async()=>{const code=$('#nIn').value.trim().toUpperCase();if(code.length!==4){NET.status('房號是 4 個字');return}NET.status('加入中…');
-  try{if(!await netJoinRoom(code)){NET.status('連線 1v1 目前只能在 claude.ai 的作品頁面使用');return}}catch(e){NET.status('加入失敗：'+(e&&e.message||e));return}
+  try{if(!await netJoinRoom(code)){NET.status('此頁面目前無法連線（需要在 claude.ai 上開啟這個作品）');return}}catch(e){NET.status('加入失敗：'+(e&&e.message||e));return}
   NET.role='guest';NET.open=true;NET.lastRx=performance.now();NET.status('已加入，等主機開始…');const hi=()=>NET.tx({t:'hi',c:created});hi();NET.hiT=setInterval(hi,1000);
   setTimeout(()=>{if(NET.role==='guest'&&!G.net&&$('#netm').classList.contains('on'))NET.status('主機沒有回應。請確認房號正確，且你有這個作品的「可互動」權限')},20000)}};
 $('#tNet').onclick=()=>{au();$('#netm').classList.add('on');netHome()};
